@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>城市建造模擬 City Builder</title>
+<meta name="description" content="在 16×16 網格上建造住宅、商業、工業、道路、公園與電廠，經營人口、就業、幸福度與財政的城市模擬遊戲。">
+<style>
+  :root{
+    --bg:#0e1622; --panel:#16233a; --panel2:#1c2d4a; --ink:#eef3fb; --muted:#9db2d0;
+    --accent:#ffb703; --accent2:#2ec4b6; --danger:#ef476f; --line:#2a3d5f;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","PingFang TC","Microsoft JhengHei",sans-serif;
+    background:linear-gradient(180deg,#0b1220,#12203a 55%,#0e1622);color:var(--ink);line-height:1.55}
+  .wrap{max-width:1080px;margin:0 auto;padding:16px 14px 40px}
+  header.top{text-align:center;padding:14px 0 6px}
+  header.top h1{margin:0;font-size:clamp(1.6rem,5vw,2.4rem);letter-spacing:.04em}
+  header.top h1 .en{color:var(--accent);font-size:.55em;letter-spacing:.18em;display:block;margin-top:2px}
+  .sub{color:var(--muted);margin:6px auto 0;max-width:640px;font-size:.95rem}
+  .hud{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 10px}
+  @media(min-width:760px){.hud{grid-template-columns:repeat(6,1fr)}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;min-width:0}
+  .card .label{font-size:.78rem;color:var(--muted);white-space:nowrap}
+  .card .value{font-size:1.25rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card .hint{font-size:.75rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .neg{color:var(--danger)!important}
+  .bars{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:10px}
+  @media(min-width:760px){.bars{grid-template-columns:repeat(3,1fr)}}
+  .bar-row{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);
+    border-radius:var(--radius);padding:9px 12px;font-size:.85rem}
+  .bar-row .bl{flex:0 0 74px;color:var(--muted)}
+  .bar{flex:1;height:12px;background:#0a1220;border-radius:99px;overflow:hidden;border:1px solid var(--line)}
+  .bar>i{display:block;height:100%;width:0;border-radius:99px;transition:width .4s ease}
+  #happyFill{background:linear-gradient(90deg,#ef476f,#ffb703,#2ec4b6)}
+  #powerFill{background:linear-gradient(90deg,#ffd60a,#ff8500)}
+  #popFill{background:linear-gradient(90deg,#4361ee,#4cc9f0)}
+  .bar-row .bv{flex:0 0 auto;font-weight:700;min-width:52px;text-align:right}
+  .layout{display:grid;grid-template-columns:1fr;gap:12px;align-items:start}
+  @media(min-width:900px){.layout{grid-template-columns:minmax(0,1fr) 300px}}
+  .board{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:10px}
+  canvas#grid{display:block;width:100%;aspect-ratio:1/1;border-radius:10px;touch-action:none;cursor:pointer;background:#7fb069}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+  button{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);
+    border-radius:10px;padding:8px 14px;cursor:pointer;min-height:44px}
+  button:hover{border-color:var(--accent2)}
+  button.active{background:var(--accent);color:#1a1400;border-color:var(--accent);font-weight:800}
+  button:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
+  .tools{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  @media(min-width:900px){.tools{grid-template-columns:repeat(2,1fr)}}
+  .tool{display:flex;flex-direction:column;align-items:center;gap:1px;padding:10px 4px;text-align:center}
+  .tool .ic{font-size:1.5rem;line-height:1.15}
+  .tool .nm{font-weight:700;font-size:.92rem}
+  .tool .cost{font-size:.75rem;color:var(--muted)}
+  .tool.active .cost{color:#5c4a00}
+  .tool:disabled{opacity:.45;cursor:not-allowed}
+  .side h2{font-size:1rem;margin:14px 0 8px}
+  .side h2:first-child{margin-top:0}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px}
+  .hint-box{background:#20365c;border:1px dashed var(--accent2);border-radius:var(--radius);
+    padding:10px 12px;font-size:.9rem;margin-bottom:10px}
+  ul.feed{list-style:none;margin:0;padding:0;font-size:.88rem;color:var(--muted)}
+  ul.feed li{padding:5px 0;border-bottom:1px solid var(--line)}
+  ul.feed li:last-child{border-bottom:0}
+  canvas#chart{display:block;width:100%;height:110px;background:#0a1220;border:1px solid var(--line);border-radius:10px}
+  .legend{font-size:.8rem;color:var(--muted);display:flex;gap:14px;margin-top:6px;flex-wrap:wrap}
+  .legend b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
+  #toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,80px);background:#101d33;color:var(--ink);
+    border:1px solid var(--accent);border-radius:12px;padding:11px 18px;font-weight:700;z-index:50;
+    transition:transform .35s ease;max-width:92vw;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.5);pointer-events:none}
+  #toast.show{transform:translate(-50%,0)}
+  #gameOver{display:none;background:#3a1020;border:1px solid var(--danger);border-radius:var(--radius);
+    padding:16px;text-align:center;margin-bottom:10px}
+  #gameOver.show{display:block}
+  #gameOver h2{margin:0 0 6px;color:#ff8fab}
+  .rules{font-size:.88rem;color:var(--muted);margin:0;padding-left:1.2em}
+  .rules li{margin:3px 0}
+  footer{margin-top:26px;border-top:1px solid var(--line);padding-top:14px;color:var(--muted);font-size:.82rem}
+  footer p{margin:4px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>🏙️ 城市建造模擬<span class="en">CITY BUILDER</span></h1>
+    <p class="sub">在 16×16 的土地上規劃道路、住宅、商業、工業、公園與電廠。讓市民有家、有工作、有電可用，同時守住市庫不要破產！</p>
+  </header>
+
+  <section class="hud" aria-label="城市狀態">
+    <div class="card"><div class="label">💰 市庫</div><div class="value" id="hudMoney">$2,000</div><div class="hint" id="hudNet">每月淨收支 $0</div></div>
+    <div class="card"><div class="label">👥 人口</div><div class="value" id="hudPop">0</div><div class="hint" id="hudCap">住宅容量 0</div></div>
+    <div class="card"><div class="label">💼 就業</div><div class="value" id="hudJobs">0 / 0</div><div class="hint" id="hudUnemp">失業率 —</div></div>
+    <div class="card"><div class="label">😊 幸福度</div><div class="value" id="hudHappy">—</div><div class="hint" id="hudHappyHint">公園↑ 污染↓</div></div>
+    <div class="card"><div class="label">⚡ 電力</div><div class="value" id="hudPower">0 / 0</div><div class="hint" id="hudPowerHint">供應 / 需求</div></div>
+    <div class="card"><div class="label">📅 日期</div><div class="value" id="hudDate">第 1 年 1 月</div><div class="hint" id="hudSpeed">速度 1×</div></div>
+  </section>
+
+  <section class="bars" aria-label="指標條">
+    <div class="bar-row"><span class="bl">😊 幸福度</span><div class="bar"><i id="happyFill"></i></div><span class="bv" id="happyVal">—</span></div>
+    <div class="bar-row"><span class="bl">⚡ 電力供應</span><div class="bar"><i id="powerFill"></i></div><span class="bv" id="powerVal">—</span></div>
+    <div class="bar-row"><span class="bl">👥 入住率</span><div class="bar"><i id="popFill"></i></div><span class="bv" id="popVal">—</span></div>
+  </section>
+
+  <div id="gameOver" role="alert">
+    <h2>💸 市庫破產，城市被接管了！</h2>
+    <p>連續 6 個月負債，遊戲結束。重新開始，試著先蓋電廠與道路，再慢慢擴張吧。</p>
+    <button id="againBtn" type="button">🔄 重新開始</button>
+  </div>
+
+  <div class="layout">
+    <div class="board">
+      <canvas id="grid" width="640" height="640" aria-label="城市地圖，點按格子建造"></canvas>
+      <div class="controls" aria-label="時間控制">
+        <button id="pauseBtn" type="button">⏸️ 暫停</button>
+        <button type="button" class="speedBtn active" data-speed="1">1×</button>
+        <button type="button" class="speedBtn" data-speed="2">2×</button>
+        <button type="button" class="speedBtn" data-speed="4">4×</button>
+        <span style="flex:1"></span>
+        <button id="saveBtn" type="button">💾 存檔</button>
+        <button id="loadBtn" type="button">📂 讀檔</button>
+        <button id="resetBtn" type="button">🔄 重置</button>
+      </div>
+    </div>
+
+    <aside class="side">
+      <div class="hint-box" id="tutorial">💡 <b>新手提示：</b>先選「住宅」蓋在道路旁，再蓋「商業／工業」提供工作；沒有電市民不會入住。道路可以按住拖曳連續鋪設！</div>
+      <h2>🛠️ 建造工具</h2>
+      <div class="tools" id="tools"></div>
+      <h2>📈 人口與市庫走勢</h2>
+      <div class="panel">
+        <canvas id="chart" width="560" height="220"></canvas>
+        <div class="legend"><span><b style="background:#4cc9f0"></b>人口</span><span><b style="background:#ffb703"></b>市庫</span><span><b style="background:#2ec4b6"></b>幸福度</span></div>
+      </div>
+      <h2>📰 城市快訊</h2>
+      <div class="panel"><ul class="feed" id="feed"><li>城市成立，市長上任！</li></ul></div>
+      <h2>📜 經營規則</h2>
+      <div class="panel"><ul class="rules">
+        <li>住宅、商業、工業必須<b>緊鄰道路</b>才有效。</li>
+        <li>電力不足時入住率下降；電廠供應 100 單位。</li>
+        <li>公園提升附近住宅幸福度；工業與電廠的污染會降低幸福度。</li>
+        <li>每月收入＝稅收（人口＋就業），支出＝各建築維護費。</li>
+        <li>隨機事件：火災會燒毀建築，停電會讓供電減半 2 個月。</li>
+        <li>市庫連續 6 個月為負 → 破產結束。</li>
+        <li>快捷鍵 1–7 切換工具，空白鍵暫停／繼續。</li>
+      </ul></div>
+    </aside>
+  </div>
+
+  <footer>
+    <p><b>免責聲明：</b>本頁為純娛樂的模擬遊戲，所有數值（成本、稅收、幸福度等）皆為虛構簡化模型，不代表任何真實城市規劃或財務建議。</p>
+    <p><b>隱私：</b>遊戲進度僅儲存在你瀏覽器的 localStorage，本機處理、不上傳任何資料；清除瀏覽器資料即可刪除存檔。本頁不使用 Cookie、不連線外部服務，可離線遊玩。</p>
+  </footer>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+(function(){
+  var W = 16, H = 16;
+  var SAVE_KEY = "city-builder-save-v1";
+  var BUILDINGS = {
+    road:        {name:"道路", icon:"🛣️", cost:10,  upkeep:1,  powerUse:0,  powerSupply:0,   color:"#3d405b"},
+    residential: {name:"住宅", icon:"🏠", cost:100, upkeep:2,  powerUse:4,  powerSupply:0,   color:"#81b29a", cap:50},
+    commercial:  {name:"商業", icon:"🏬", cost:150, upkeep:3,  powerUse:6,  powerSupply:0,   color:"#4cc9f0", jobs:30},
+    industrial:  {name:"工業", icon:"🏭", cost:200, upkeep:5,  powerUse:10, powerSupply:0,   color:"#f4a261", jobs:40, pollution:true},
+    park:        {name:"公園", icon:"🌳", cost:50,  upkeep:2,  powerUse:0,  powerSupply:0,   color:"#2a9d8f"},
+    power:       {name:"電廠", icon:"⚡", cost:500, upkeep:20, powerUse:0,  powerSupply:100, color:"#e9c46a", pollution:true},
+    demolish:    {name:"拆除", icon:"🚜", cost:5,   upkeep:0,  powerUse:0,  powerSupply:0,   color:"#ef476f"}
+  };
+  var TOOL_ORDER = ["residential","commercial","industrial","road","park","power","demolish"];
+  var START_MONEY = 2000, BANKRUPT_MONTHS = 6;
+  var rng = Math.random;
+
+  function emptyGrid(){
+    var g = [];
+    for (var y=0;y<H;y++){ var row=[]; for (var x=0;x<W;x++) row.push("empty"); g.push(row); }
+    return g;
+  }
+  var state = null;
+  function freshState(){
+    return {
+      grid: emptyGrid(), money: START_MONEY, pop: 0, year: 1, month: 1, tickCount: 0,
+      tool: "residential", paused: false, speed: 1, gameOver: false,
+      negativeMonths: 0, outage: 0, eventsEnabled: true, lastEvent: null,
+      history: [], feed: ["城市成立，市長上任！"]
+    };
+  }
+  state = freshState();
+
+  function inBounds(x,y){ return x>=0 && y>=0 && x<W && y<H; }
+  function cellAt(x,y){ return inBounds(x,y) ? state.grid[y][x] : null; }
+  function adjacentToRoad(x,y){
+    var dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+    for (var i=0;i<dirs.length;i++){
+      var nx=x+dirs[i][0], ny=y+dirs[i][1];
+      if (inBounds(nx,ny) && state.grid[ny][nx]==="road") return true;
+    }
+    return false;
+  }
+  function nearType(x,y,type,radius){
+    for (var dy=-radius;dy<=radius;dy++) for (var dx=-radius;dx<=radius;dx++){
+      if (Math.abs(dx)+Math.abs(dy)>radius) continue;
+      var nx=x+dx, ny=y+dy;
+      if (inBounds(nx,ny) && state.grid[ny][nx]===type) return true;
+    }
+    return false;
+  }
+  function clamp(v,lo,hi){ return Math.max(lo, Math.min(hi, v)); }
+
+  function computeStats(){
+    var counts={empty:0,road:0,residential:0,commercial:0,industrial:0,park:0,power:0};
+    var supply=0, demand=0, upkeep=0, housingCap=0, housingTotal=0, jobs=0, jobsTotal=0;
+    var homes=0, homesPark=0, homesPolluted=0;
+    for (var y=0;y<H;y++) for (var x=0;x<W;x++){
+      var t=state.grid[y][x];
+      if (counts[t]===undefined) t="empty";
+      counts[t]++;
+      if (t==="empty") continue;
+      var b=BUILDINGS[t];
+      upkeep+=b.upkeep; demand+=b.powerUse; supply+=b.powerSupply;
+      var onRoad=adjacentToRoad(x,y);
+      if (t==="residential"){
+        homes++; housingTotal+=b.cap;
+        if (onRoad) housingCap+=b.cap;
+        if (nearType(x,y,"park",2)) homesPark++;
+        if (nearType(x,y,"industrial",2)||nearType(x,y,"power",2)) homesPolluted++;
+      }
+      if ((t==="commercial"||t==="industrial")){
+        jobsTotal+=b.jobs;
+        if (onRoad) jobs+=b.jobs;
+      }
+    }
+    if (state.outage>0) supply=Math.floor(supply/2);
+    var poweredRatio = demand===0 ? 1 : clamp(supply/demand,0,1);
+    var employed = Math.min(state.pop, jobs);
+    var unemployment = state.pop>0 ? 1-employed/state.pop : 0;
+    var parkScore = homes>0 ? homesPark/homes : 0;
+    var pollutionScore = homes>0 ? homesPolluted/homes : 0;
+    var happiness = clamp(Math.round(
+      55 + parkScore*25 - pollutionScore*25 - unemployment*20
+      - (poweredRatio<1 ? (1-poweredRatio)*30 : 0)
+      + (jobs>0 && state.pop>0 ? 5 : 0)
+    ),0,100);
+    var income = Math.round(state.pop*0.25 + employed*0.15);
+    var targetPop = Math.floor(housingCap * poweredRatio *
+      (0.35 + 0.65*happiness/100) * (jobs===0 ? 0.4 : 1));
+    return {
+      counts:counts, powerSupply:supply, powerDemand:demand, poweredRatio:poweredRatio,
+      housingCap:housingCap, housingTotal:housingTotal, jobs:jobs, jobsTotal:jobsTotal,
+      employed:employed, unemployment:unemployment, parkScore:parkScore,
+      pollutionScore:pollutionScore, happiness:happiness,
+      income:income, upkeep:upkeep, net:income-upkeep, targetPop:targetPop
+    };
+  }
+
+  function pushFeed(msg){
+    state.feed.unshift("第 "+state.year+" 年 "+state.month+" 月：" + msg);
+    if (state.feed.length>8) state.feed.length=8;
+  }
+  var toastTimer=null;
+  function toast(msg){
+    var el=document.getElementById("toast");
+    if (!el) return;
+    el.textContent=msg; el.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer=setTimeout(function(){ el.classList.remove("show"); }, 3200);
+  }
+  function announce(msg){ pushFeed(msg); toast(msg); }
+
+  function placeBuilding(x,y,type){
+    type = type || state.tool;
+    if (!BUILDINGS[type]) return {ok:false, reason:"unknown-type"};
+    if (!inBounds(x,y)) return {ok:false, reason:"out-of-bounds"};
+    if (state.gameOver) return {ok:false, reason:"game-over"};
+    var cur=state.grid[y][x], cost=BUILDINGS[type].cost;
+    if (type==="demolish"){
+      if (cur==="empty") return {ok:false, reason:"nothing-to-demolish"};
+    } else if (cur!=="empty"){
+      return {ok:false, reason:"occupied"};
+    }
+    if (state.money < cost) return {ok:false, reason:"insufficient-funds"};
+    state.money -= cost;
+    state.grid[y][x] = (type==="demolish") ? "empty" : type;
+    render();
+    return {ok:true, x:x, y:y, type:type, cost:cost, money:state.money};
+  }
+
+  function randomEvent(){
+    if (!state.eventsEnabled) return null;
+    var r=rng();
+    if (r<0.04){
+      var spots=[];
+      for (var y=0;y<H;y++) for (var x=0;x<W;x++){
+        var t=state.grid[y][x];
+        if (t!=="empty" && t!=="road") spots.push([x,y,t]);
+      }
+      if (!spots.length) return null;
+      var s=spots[Math.floor(rng()*spots.length)];
+      state.grid[s[1]][s[0]]="empty";
+      state.lastEvent={kind:"fire",x:s[0],y:s[1],type:s[2]};
+      announce("🔥 火災！一棟"+BUILDINGS[s[2]].name+"被燒毀了。");
+      return state.lastEvent;
+    }
+    if (r<0.07){
+      state.outage=2;
+      state.lastEvent={kind:"outage"};
+      announce("🌑 大停電！供電減半，持續 2 個月。");
+      return state.lastEvent;
+    }
+    return null;
+  }
+
+  function tick(){
+    if (state.gameOver) return computeStats();
+    var stats=computeStats();
+    var diff=stats.targetPop-state.pop;
+    if (diff!==0){
+      var step=Math.min(Math.abs(diff), Math.max(2, Math.ceil(Math.abs(diff)*0.25)));
+      state.pop += (diff>0?step:-step);
+      if (state.pop<0) state.pop=0;
+    }
+    stats=computeStats();
+    state.money += stats.net;
+    if (state.outage>0) state.outage--;
+    state.tickCount++;
+    state.month++;
+    if (state.month>12){ state.month=1; state.year++; }
+    randomEvent();
+    if (state.money<0){
+      state.negativeMonths++;
+      if (state.negativeMonths>=BANKRUPT_MONTHS){
+        state.gameOver=true; state.paused=true;
+        announce("💸 市庫破產，城市被接管！");
+      } else {
+        announce("⚠️ 市庫負債中（"+state.negativeMonths+"/"+BANKRUPT_MONTHS+" 個月），再不改善將破產！");
+      }
+    } else {
+      state.negativeMonths=0;
+    }
+    stats=computeStats();
+    state.history.push({tick:state.tickCount,pop:state.pop,money:state.money,happiness:stats.happiness});
+    if (state.history.length>60) state.history.shift();
+    save(true);
+    render();
+    return stats;
+  }
+
+  function newGame(opts){
+    opts=opts||{};
+    var keepTool=state?state.tool:"residential";
+    state=freshState();
+    state.tool=keepTool;
+    if (opts.starter!==false){
+      for (var x=3;x<=12;x++) state.grid[8][x]="road";
+      for (var y=3;y<=12;y++) state.grid[y][8]="road";
+      state.grid[7][3]="power";
+      state.feed=["城市成立！已有十字道路與一座電廠，先在路旁蓋住宅吧。"];
+    }
+    render();
+    return state;
+  }
+  function serialize(){
+    return JSON.stringify({
+      v:1, grid:state.grid, money:state.money, pop:state.pop, year:state.year,
+      month:state.month, tickCount:state.tickCount, negativeMonths:state.negativeMonths,
+      outage:state.outage, gameOver:state.gameOver, history:state.history, feed:state.feed
+    });
+  }
+  function deserialize(json){
+    var d=typeof json==="string"?JSON.parse(json):json;
+    if (!d || !Array.isArray(d.grid) || d.grid.length!==H) return false;
+    for (var y=0;y<H;y++){
+      if (!Array.isArray(d.grid[y]) || d.grid[y].length!==W) return false;
+      for (var x=0;x<W;x++){
+        if (d.grid[y][x]!=="empty" && !BUILDINGS[d.grid[y][x]]) return false;
+        if (d.grid[y][x]==="demolish") return false;
+      }
+    }
+    var tool=state.tool, paused=state.paused, speed=state.speed;
+    state=freshState();
+    state.grid=d.grid; state.money=+d.money||0; state.pop=Math.max(0,+d.pop||0);
+    state.year=Math.max(1,+d.year||1); state.month=clamp(+d.month||1,1,12);
+    state.tickCount=+d.tickCount||0; state.negativeMonths=+d.negativeMonths||0;
+    state.outage=+d.outage||0; state.gameOver=!!d.gameOver;
+    state.history=Array.isArray(d.history)?d.history.slice(-60):[];
+    state.feed=Array.isArray(d.feed)&&d.feed.length?d.feed.slice(0,8):state.feed;
+    state.tool=tool; state.paused=paused; state.speed=speed;
+    render();
+    return true;
+  }
+  function save(silent){
+    try{ localStorage.setItem(SAVE_KEY, serialize()); if(!silent) toast("💾 已存檔（僅存於本機瀏覽器）"); return true; }
+    catch(e){ if(!silent) toast("⚠️ 存檔失敗：瀏覽器不允許 localStorage"); return false; }
+  }
+  function load(){
+    try{
+      var raw=localStorage.getItem(SAVE_KEY);
+      if (!raw){ toast("📂 尚無存檔"); return false; }
+      var ok=deserialize(raw);
+      toast(ok?"📂 已讀取存檔":"⚠️ 存檔格式損壞");
+      return ok;
+    }catch(e){ toast("⚠️ 讀檔失敗"); return false; }
+  }
+  function resetGame(){
+    try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+    newGame({starter:true});
+    toast("🔄 已重置城市");
+    return state;
+  }
+
+  /* ---------- rendering ---------- */
+  var canvas=document.getElementById("grid");
+  function drawGrid(){
+    if (!canvas || !canvas.getContext) return;
+    var ctx=null;
+    try{ ctx=canvas.getContext("2d"); }catch(e){}
+    if (!ctx) return;
+    var size=canvas.width, cell=size/W;
+    for (var y=0;y<H;y++) for (var x=0;x<W;x++){
+      var t=state.grid[y][x];
+      ctx.fillStyle = (x+y)%2===0 ? "#8fbc72" : "#84b468";
+      ctx.fillRect(x*cell,y*cell,cell,cell);
+      if (t!=="empty"){
+        ctx.fillStyle=BUILDINGS[t].color;
+        var pad=t==="road"?0:3;
+        ctx.fillRect(x*cell+pad,y*cell+pad,cell-pad*2,cell-pad*2);
+        if (t==="road"){
+          ctx.fillStyle="#f8f9fa";
+          if (cellAt(x-1,y)==="road"||cellAt(x+1,y)==="road")
+            ctx.fillRect(x*cell,y*cell+cell/2-1.5,cell,3);
+          if (cellAt(x,y-1)==="road"||cellAt(x,y+1)==="road")
+            ctx.fillRect(x*cell+cell/2-1.5,y*cell,3,cell);
+          if (cellAt(x-1,y)!=="road"&&cellAt(x+1,y)!=="road"&&cellAt(x,y-1)!=="road"&&cellAt(x,y+1)!=="road")
+            ctx.fillRect(x*cell+cell/2-1.5,y*cell+cell/2-1.5,3,3);
+        } else {
+          ctx.font=Math.floor(cell*0.62)+"px system-ui, sans-serif";
+          ctx.textAlign="center"; ctx.textBaseline="middle";
+          ctx.fillText(BUILDINGS[t].icon, x*cell+cell/2, y*cell+cell/2+1);
+          if ((t==="residential"||t==="commercial"||t==="industrial") && !adjacentToRoad(x,y)){
+            ctx.fillStyle="rgba(239,71,111,.92)";
+            ctx.beginPath(); ctx.arc(x*cell+cell-7,y*cell+7,6,0,Math.PI*2); ctx.fill();
+            ctx.fillStyle="#fff"; ctx.font="bold 9px system-ui"; ctx.fillText("!",x*cell+cell-7,y*cell+7.5);
+          }
+        }
+      }
+      ctx.strokeStyle="rgba(20,40,20,.18)";
+      ctx.strokeRect(x*cell+.5,y*cell+.5,cell-1,cell-1);
+    }
+  }
+  function drawChart(){
+    var c=document.getElementById("chart");
+    if (!c || !c.getContext) return;
+    var ctx=null; try{ ctx=c.getContext("2d"); }catch(e){}
+    if (!ctx) return;
+    var w=c.width,h=c.height;
+    ctx.clearRect(0,0,w,h);
+    ctx.strokeStyle="#2a3d5f"; ctx.lineWidth=1;
+    for (var i=1;i<4;i++){ ctx.beginPath(); ctx.moveTo(0,h*i/4); ctx.lineTo(w,h*i/4); ctx.stroke(); }
+    var hist=state.history;
+    if (hist.length<2){
+      ctx.fillStyle="#9db2d0"; ctx.font="22px system-ui"; ctx.textAlign="center";
+      ctx.fillText("經營幾個月後這裡會出現走勢圖", w/2, h/2);
+      return;
+    }
+    var series=[
+      {key:"pop",color:"#4cc9f0"},{key:"money",color:"#ffb703"},{key:"happiness",color:"#2ec4b6"}
+    ];
+    series.forEach(function(s){
+      var max=1,min=0;
+      hist.forEach(function(p){ max=Math.max(max,p[s.key]); min=Math.min(min,p[s.key]); });
+      ctx.strokeStyle=s.color; ctx.lineWidth=3; ctx.beginPath();
+      hist.forEach(function(p,idx){
+        var px=10+(w-20)*idx/(hist.length-1);
+        var py=h-12-(h-24)*(p[s.key]-min)/((max-min)||1);
+        if (idx===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+      });
+      ctx.stroke();
+    });
+  }
+  function fmt(n){ return "$"+Math.round(n).toLocaleString("en-US"); }
+  function setText(id,txt){ var el=document.getElementById(id); if(el) el.textContent=txt; }
+  function render(){
+    var s=computeStats();
+    setText("hudMoney", fmt(state.money));
+    var moneyEl=document.getElementById("hudMoney");
+    if (moneyEl) moneyEl.classList.toggle("neg", state.money<0);
+    setText("hudNet","每月淨收支 "+(s.net>=0?"+":"")+fmt(s.net)+"（稅 "+fmt(s.income)+" − 維護 "+fmt(s.upkeep)+"）");
+    setText("hudPop", state.pop.toLocaleString("en-US"));
+    setText("hudCap","住宅容量 "+s.housingCap+(s.housingTotal>s.housingCap?"（另有 "+(s.housingTotal-s.housingCap)+" 未接道路）":""));
+    setText("hudJobs", s.employed+" / "+s.jobs);
+    setText("hudUnemp", state.pop>0 ? "失業率 "+Math.round(s.unemployment*100)+"%" : "尚無居民");
+    setText("hudHappy", s.happiness+" / 100");
+    setText("hudPower", s.powerSupply+" / "+s.powerDemand);
+    setText("hudPowerHint", state.outage>0 ? "🌑 停電中（剩 "+state.outage+" 月）" :
+      (s.poweredRatio>=1 ? "供應充足 ✅" : "電力不足 ⚠️"));
+    setText("hudDate","第 "+state.year+" 年 "+state.month+" 月");
+    setText("hudSpeed", state.gameOver?"遊戲結束":(state.paused?"已暫停":"速度 "+state.speed+"×"));
+    var hf=document.getElementById("happyFill"); if(hf) hf.style.width=s.happiness+"%";
+    setText("happyVal", s.happiness+"%");
+    var pf=document.getElementById("powerFill"); if(pf) pf.style.width=Math.round(s.poweredRatio*100)+"%";
+    setText("powerVal", Math.round(s.poweredRatio*100)+"%");
+    var occ=s.housingCap>0?clamp(state.pop/s.housingCap,0,1):0;
+    var popf=document.getElementById("popFill"); if(popf) popf.style.width=Math.round(occ*100)+"%";
+    setText("popVal", Math.round(occ*100)+"%");
+    var go=document.getElementById("gameOver");
+    if (go) go.classList.toggle("show", state.gameOver);
+    var feed=document.getElementById("feed");
+    if (feed){
+      feed.innerHTML="";
+      state.feed.forEach(function(m){
+        var li=document.createElement("li"); li.textContent=m; feed.appendChild(li);
+      });
+    }
+    document.querySelectorAll(".tool").forEach(function(btn){
+      var t=btn.getAttribute("data-tool");
+      btn.classList.toggle("active", t===state.tool);
+      btn.disabled = state.money < BUILDINGS[t].cost || state.gameOver;
+    });
+    var pb=document.getElementById("pauseBtn");
+    if (pb) pb.textContent = state.paused ? "▶️ 繼續" : "⏸️ 暫停";
+    document.querySelectorAll(".speedBtn").forEach(function(btn){
+      btn.classList.toggle("active", +btn.getAttribute("data-speed")===state.speed);
+    });
+    drawGrid(); drawChart();
+  }
+
+  /* ---------- UI wiring ---------- */
+  var toolsEl=document.getElementById("tools");
+  TOOL_ORDER.forEach(function(t){
+    var b=BUILDINGS[t];
+    var btn=document.createElement("button");
+    btn.type="button"; btn.className="tool"; btn.setAttribute("data-tool",t);
+    btn.innerHTML='<span class="ic">'+b.icon+'</span><span class="nm">'+b.name+'</span>'+
+      '<span class="cost">'+fmt(b.cost)+(b.upkeep?' · 維護 '+fmt(b.upkeep)+'/月':'')+'</span>';
+    btn.addEventListener("click",function(){ state.tool=t; render(); });
+    toolsEl.appendChild(btn);
+  });
+
+  var painting=false, lastCell="";
+  function eventCell(e){
+    var rect=canvas.getBoundingClientRect();
+    var cx=(e.clientX-rect.left)/rect.width, cy=(e.clientY-rect.top)/rect.height;
+    return {x:Math.floor(cx*W), y:Math.floor(cy*H)};
+  }
+  function tryPlaceAt(e){
+    var c=eventCell(e), key=c.x+","+c.y;
+    if (key===lastCell) return;
+    lastCell=key;
+    var res=placeBuilding(c.x,c.y,state.tool);
+    if (!res.ok){
+      var msgs={"occupied":"這格已經有建築了","insufficient-funds":"💰 市庫不足！",
+        "nothing-to-demolish":"這格是空地，不用拆除","game-over":"遊戲已結束，請重置"};
+      if (msgs[res.reason]) toast(msgs[res.reason]);
+    }
+  }
+  if (canvas){
+    canvas.addEventListener("pointerdown",function(e){
+      painting=true; lastCell=""; tryPlaceAt(e);
+      if (canvas.setPointerCapture) try{ canvas.setPointerCapture(e.pointerId); }catch(err){}
+    });
+    canvas.addEventListener("pointermove",function(e){
+      if (!painting) return;
+      if (state.tool==="road"||state.tool==="demolish") tryPlaceAt(e);
+    });
+    ["pointerup","pointercancel","pointerleave"].forEach(function(ev){
+      canvas.addEventListener(ev,function(){ painting=false; lastCell=""; });
+    });
+  }
+
+  var timer=null;
+  function restartTimer(){
+    if (timer) clearInterval(timer);
+    timer=null;
+    if (!state.paused && !state.gameOver){
+      timer=setInterval(function(){ tick(); }, Math.round(1200/state.speed));
+    }
+  }
+  function setPaused(p){ state.paused=!!p; restartTimer(); render(); }
+  function setSpeed(s){ state.speed=s; restartTimer(); render(); }
+  document.getElementById("pauseBtn").addEventListener("click",function(){ setPaused(!state.paused); });
+  document.querySelectorAll(".speedBtn").forEach(function(btn){
+    btn.addEventListener("click",function(){ setSpeed(+btn.getAttribute("data-speed")); });
+  });
+  document.getElementById("saveBtn").addEventListener("click",function(){ save(false); });
+  document.getElementById("loadBtn").addEventListener("click",function(){ load(); });
+  document.getElementById("resetBtn").addEventListener("click",function(){
+    if (window.confirm("確定要重置城市嗎？目前進度與存檔都會清除。")) resetGame();
+  });
+  document.getElementById("againBtn").addEventListener("click",function(){ resetGame(); restartTimer(); });
+  document.addEventListener("keydown",function(e){
+    if (e.key>="1" && e.key<="7"){
+      state.tool=TOOL_ORDER[+e.key-1]; render();
+    } else if (e.key===" " && e.target===document.body){
+      e.preventDefault(); setPaused(!state.paused);
+    }
+  });
+
+  /* init: restore save if present, else starter city */
+  var restored=false;
+  try{
+    var raw=localStorage.getItem(SAVE_KEY);
+    if (raw) restored=deserialize(raw);
+  }catch(e){}
+  if (!restored) newGame({starter:true});
+  render(); restartTimer();
+
+  window.__app={
+    get state(){ return state; },
+    W:W, H:H, BUILDINGS:BUILDINGS, TOOL_ORDER:TOOL_ORDER, SAVE_KEY:SAVE_KEY,
+    placeBuilding:placeBuilding, tick:tick, computeStats:computeStats,
+    adjacentToRoad:adjacentToRoad, nearType:nearType, cellAt:cellAt,
+    newGame:newGame, resetGame:resetGame, save:save, load:load,
+    serialize:serialize, deserialize:deserialize, render:render,
+    setPaused:setPaused, setSpeed:setSpeed,
+    setRng:function(fn){ rng=fn||Math.random; },
+    stopTimer:function(){ if(timer) clearInterval(timer); timer=null; }
+  };
+})();
+</script>
+</body>
+</html>
